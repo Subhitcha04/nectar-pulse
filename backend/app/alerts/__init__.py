@@ -1,0 +1,1 @@
+"""Alerts (S7): rules turn health snapshots and data-freshness facts into de-duplicated alerts, grouped into incidents."""
