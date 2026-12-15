@@ -218,7 +218,7 @@ Notes on the design:
 ### 1. Clone and configure
 
 ```powershell
-git clone <repository-url> nectar-pulse
+git clone https://github.com/Subhitcha04/nectar-pulse.git nectar-pulse
 cd nectar-pulse
 copy .env.example .env        # macOS/Linux: cp .env.example .env
 ```
