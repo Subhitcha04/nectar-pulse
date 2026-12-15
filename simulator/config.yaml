@@ -1,0 +1,62 @@
+# Everything tunable lives here. Same seed + same --end => byte-identical output.
+seed: 42
+epoch_days: 120          # physics (runtime counters, fuel, events) is simulated this far back from the anchor
+horizon_days: 3          # ...and this far ahead (live mode plays this part)
+
+# Which vendor each building's gateway uses. 'generic' = canonical tag names and units.
+vendor_by_building: {1: generic, 2: acme, 3: generic, 4: acme, 5: beta, 6: generic}
+
+# vendor -> metric -> [raw_tag, unit, factor, offset]; canonical = raw * factor + offset
+# MUST mirror VENDOR_MAPPINGS in backend/seed/seed.py (S2 adds a test that compares the two).
+# Metrics a vendor has no tag for are sent as vendor "generic".
+vendors:
+  acme:
+    supply_temp: [CHW_SUP_F, degF, 0.5555555555555556, -17.77777777777778]
+    return_temp: [CHW_RET_F, degF, 0.5555555555555556, -17.77777777777778]
+    ambient_temp: [AMB_F, degF, 0.5555555555555556, -17.77777777777778]
+    vibration: [VIB_IPS, in/s, 25.4, 0]
+    pressure: [PRESS_PSI, psi, 6.89476, 0]
+    power: [PWR_HP, hp, 0.7457, 0]
+  beta:
+    supply_temp: [SUPPLY_TEMP_K, K, 1, -273.15]
+    vibration: [VIB_MMS, mm/s, 1, 0]
+
+failures:
+  history_fraction: 0.18       # share of non-demo, non-fire assets that fail in the history window
+  max_per_asset: 3
+  min_gap_days: 15
+  history_window_days: [85, 3] # failures land between anchor-85d and anchor-3d
+  down_hours: 12               # asset is OFF this long after failing, then repaired (healthy again)
+  warning_lead_hours: [30, 70] # visible-degradation point is this long before failure
+  # x at which degradation becomes visible, as a fraction of onset->failure
+  x_warning: {bearing: 0.70, leak: 0.50, clog: 0.50, cavitation: 0.63}
+
+# Hand-placed failures AFTER the anchor, so the data ends mid-degradation (the video story).
+# PU-B2-02 failing also disturbs its chiller and AHU (E12).
+demo_failures:
+  - {asset: PU-B2-02, mode: cavitation, hours_from_anchor: 30}
+  - {asset: CH-B5-01, mode: leak, hours_from_anchor: 50}
+  - {asset: EL-B3-02, mode: bearing, hours_from_anchor: 66}
+
+faults:
+  missing_rate: 0.015          # i.i.d. rows dropped
+  dropout_series_share: 0.12   # share of series that lose a stretch of data
+  dropout_minutes: [30, 180]
+  spike_rate: 0.005
+  spike_multiplier: [3, 8]
+  duplicate_rate: 0.01         # redelivered rows, arriving later
+  out_of_order_rate: 0.01      # rows arriving 5-60 positions late
+
+# Deterministic one-off events. at_hours is relative to the anchor (negative = in the past).
+# They assume the anchor is around midday so the asset is running; validate.py warns otherwise.
+injections:
+  - {kind: negative_temp,   asset: CH-B1-01, metric: supply_temp,   at_hours: -22, minutes: 25, value: -4.0}   # E3
+  - {kind: negative_temp,   asset: CH-B1-01, metric: supply_temp,   at_hours: 2,   minutes: 25, value: -4.0}   # E3 (live demo)
+  - {kind: flatline,        asset: AH-B3-01, metric: delta_p,       at_hours: -27, minutes: 180}              # stuck sensor
+  - {kind: unit_mislabel,   asset: CH-B5-02, metric: supply_temp,   at_hours: -20, minutes: 90}               # degF sent as degC
+  - {kind: meter_reset,     asset: EL-B4-01, metric: runtime_hours, at_hours: -50}                            # E16
+  - {kind: gateway_outage,  building: 3,                            at_hours: -40, minutes: 150}              # E2
+  - {kind: fuel_theft,      asset: GN-B2-01,                        at_hours: -33, minutes: 20, drop_pct: 14} # E19
+
+# Fire pump PU-B4-01 stops being test-run this many hours before the anchor (E18); PU-B1-01 keeps testing.
+fire_pump_stops_testing: {asset: PU-B4-01, hours_before_anchor: 200}
