@@ -1,0 +1,7 @@
+# Developer convenience only (used by `make dev`): bind-mounts the code and auto-reloads.
+# Reviewers use plain `docker compose up`.
+services:
+  api:
+    volumes:
+      - ./backend:/app
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]

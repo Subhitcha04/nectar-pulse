@@ -1,0 +1,23 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
+frontend/dist/
+.venv/
+# big generated simulator output (regenerate with `python -m simulator.run`)
+seed_data/*
+!seed_data/.gitkeep
+simulator/out/
+
+seed_data/*.csv
+seed_data/*.sql
+backend/models/
+
+
+.venv-sim/
+loadtest/out/
+frontend/node_modules/
+*.log
