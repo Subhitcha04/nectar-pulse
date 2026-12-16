@@ -38,6 +38,7 @@ log = logging.getLogger("worker.mysql")
 
 LASTSEEN_ASSET = "lastseen:asset"      # ZSET asset_id -> newest reading ts (epoch ms)
 LASTSEEN_SERIES = "lastseen:series"    # ZSET "asset_id:metric_id" -> newest reading ts
+RANGE_BAD = "range:bad"          # ZSET of fresh impossible readings, read by the alert engine (out_of_range)
 ROLLUP_DIRTY = "rollup:dirty"          # SET of "asset_id:metric_id:bucket_start_ms" waiting for a rebuild
 ROLLUP_INFLIGHT = "rollup:inflight"    # buckets a worker has taken but not finished (re-queued on worker start)
 ROLLUP_EVERY_S = 1.0
@@ -98,7 +99,8 @@ class MySQLSink:
         t0 = time.perf_counter()
         await self._retry(self._insert, ordered)
         t1 = time.perf_counter()
-        await self._mark(readings, buckets)
+        bad = [(a, m, ts, row[3]) for (a, m, ts), row in rows.items() if row[4] == "bad"]
+        await self._mark(readings, buckets, bad)
         t2 = time.perf_counter()
         self._t["insert"] += t1 - t0
         self._t["mark"] += t2 - t1
@@ -192,7 +194,7 @@ class MySQLSink:
         except Exception:
             pass
 
-    async def _mark(self, readings: list[Reading], buckets: list[tuple[int, int, int]]) -> None:
+    async def _mark(self, readings: list[Reading], buckets: list[tuple[int, int, int]], bad=()) -> None:
         now_ms = int(self.clock() * 1000)
         fresh, old = set(), set()
         last_asset: dict[int, int] = {}
@@ -210,6 +212,10 @@ class MySQLSink:
             pipe.sadd(BACKFILL_SET, *old)
         if buckets:
             pipe.sadd(ROLLUP_DIRTY, *[f"{a}:{m}:{b}" for a, m, b in buckets])
+        for a, m, ts, v in bad:
+            if ts >= now_ms - FRESH_MS:                               # old (backfilled) impossible values never alert (E8)
+                pipe.zadd(RANGE_BAD, {f"{a}:{m}:{ts}:{v}": ts})
+        pipe.zremrangebyscore(RANGE_BAD, 0, now_ms - 3_600_000)
         pipe.zadd(LASTSEEN_ASSET, last_asset, gt=True)            # GT: a late old row never moves last-seen backwards
         pipe.zadd(LASTSEEN_SERIES, last_series, gt=True)
         await pipe.execute()

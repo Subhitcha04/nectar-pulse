@@ -66,3 +66,12 @@ def fuel_severity(pct: float) -> str | None:
 
 FUEL_CLEAR = 25.0                     # resolve only once comfortably above the warning level
 READINESS_DAYS = 8                    # a standby generator must run (weekly test) at least this often
+# ---- out-of-range readings (E3): physically impossible values, e.g. a negative temperature on a running chiller.
+# The sink already stores them as quality 'bad' and keeps them out of the score; this makes a human hear about it.
+RANGE_WINDOW = timedelta(minutes=15)
+RANGE_CLEAR_AFTER = timedelta(minutes=30)       # no impossible reading for this long = the sensor is fine again
+RANGE_WARN_N, RANGE_CRIT_N = 2, 5               # impossible readings inside RANGE_WINDOW (one lone glitch does not page anyone)
+
+
+def range_severity(n_bad: int) -> str | None:
+    return "critical" if n_bad >= RANGE_CRIT_N else "warning" if n_bad >= RANGE_WARN_N else None

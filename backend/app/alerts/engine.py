@@ -216,6 +216,54 @@ async def stale_sweep(now_ms: float | None = None) -> dict:
     return out
 
 
+RANGE_KEY = "range:bad"        # ZSET written by the worker sink: "asset:metric:ts_ms:value" -> ts_ms (FRESH impossible readings only)
+
+
+async def range_sweep(now_ms: float | None = None) -> dict:
+    """E3 as an alert: a reading outside the asset type's physically possible range (negative temperature on a running
+    chiller, 250 degC supply water) is stored as quality 'bad' and kept out of the score; here it ALSO tells a human the
+    sensor is lying. 2 impossible readings in 15 min = warning, 5 = critical. One alert per asset+metric (fingerprint),
+    so repeats are grouped, never duplicated (E10). It clears after 30 quiet minutes. Backfilled data never gets here (E8)."""
+    now_ms = now_ms or time.time() * 1000
+    out = {"raised": 0, "resolved": 0}
+    raw = await redis_client.zrangebyscore(RANGE_KEY, now_ms - R.RANGE_CLEAR_AFTER.total_seconds() * 1000, "+inf", withscores=True)
+    recent_cut = now_ms - R.RANGE_WINDOW.total_seconds() * 1000
+    groups: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    for member, score in raw:
+        a, m, _ts, v = member.split(":", 3)
+        groups.setdefault((int(a), int(m)), []).append((float(score), float(v)))
+    now = datetime.utcfromtimestamp(now_ms / 1000)
+    async with SessionLocal() as s:
+        info = {r.id: r for r in (await s.execute(text("SELECT id, asset_ref, asset_type FROM assets"))).all()}
+        mets = {r.id: r for r in (await s.execute(text("SELECT id, name, canonical_unit FROM metrics"))).all()}
+        rng = {(r.asset_type, r.metric_id): (r.valid_min, r.valid_max) for r in (await s.execute(
+            text("SELECT asset_type, metric_id, valid_min, valid_max FROM asset_type_profiles"))).all()}
+        open_fps = set((await s.execute(text(
+            "SELECT fingerprint FROM alerts WHERE state <> 'resolved' AND fingerprint LIKE '%-range-%'"))).scalars().all())
+        active = set()
+        for (a, m), pts in groups.items():
+            asset, met = info.get(a), mets.get(m)
+            if not asset or not met:
+                continue
+            fp = f"{a}-range-{m}"
+            active.add(fp)                                    # impossible readings seen in the last 30 min: keep it open
+            recent = [p for p in pts if p[0] >= recent_cut]
+            sev = R.range_severity(len(recent))
+            if not sev:
+                continue
+            lo, hi = rng.get((asset.asset_type, m), (0, 0))
+            last_v = max(recent, key=lambda p: p[0])[1]
+            msg = (f"{asset.asset_ref}: {met.name} read {last_v:g} {met.canonical_unit}, outside the possible range "
+                   f"{lo:g} to {hi:g} ({len(recent)} impossible readings in 15 min): the sensor is probably faulty")
+            first = datetime.utcfromtimestamp(min(p[0] for p in recent) / 1000)
+            await raise_alert(s, a, fp, "out_of_range", sev, msg, first, now)
+            out["raised"] += 1
+        for fp in open_fps - active:
+            out["resolved"] += await resolve_alert(s, fp, "no impossible readings for 30 min")
+        await s.commit()
+    return out
+
+
 async def readiness_sweep() -> dict:
     """Standby generators: no run for READINESS_DAYS (in data time) = the weekly test was missed (E7). And fuel level."""
     out = {"readiness": 0, "fuel": 0}
@@ -258,6 +306,9 @@ async def alerts_loop(stop: asyncio.Event) -> None:
     last_hourly = 0.0
     while not stop.is_set():
         try:
+            rr = await range_sweep()
+            if any(rr.values()):
+                log.info("range sweep: %s", rr)
             r = await stale_sweep()
             if any(r.values()):
                 log.info("stale sweep: %s", r)
