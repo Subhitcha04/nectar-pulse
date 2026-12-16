@@ -249,7 +249,22 @@ Creates the community, buildings, 60 assets, metrics, vendor tag mappings and th
 
 You can already sign in at **http://localhost:5173** (API docs at **http://localhost:8000/docs**). Without data the pages show their empty states.
 
-### 4. Load the demo dataset and the trained model (takes a while: about 9 million rows)
+### 4. Load the demo state (about 1 minute)
+
+The repository ships a small saved state: the trained model (about 1 MB, `backend/models/`) and a compressed SQL dump
+(`seed_data/demo_state.sql.gz`) with the baselines, 3,420 health snapshots over 14 days, and the alerts for the 60 simulated assets.
+Raw sensor history is not needed to browse the app. Run both commands from the repository root (same on Windows, macOS and Linux):
+
+```powershell
+docker compose exec -T api python -m seed.seed
+docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot nectar < /var/lib/mysql-files/demo_reset.sql && gunzip -c /var/lib/mysql-files/demo_state.sql.gz | MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot nectar'
+```
+
+(The first command is idempotent and creates the reference data and demo users. The second is safe to repeat: it clears and refills
+only the scoring and alert tables.) Reload http://localhost:5173 and sign in. The dump was made with `mysqldump --no-create-info
+--complete-insert nectar model_versions baselines asset_modes health_snapshots incidents alerts`.
+
+### 4b. Optional: rebuild the full dataset from scratch (takes a while: about 9 million rows)
 
 The repository does not contain the generated dataset (about 250 MB) or the trained model. The simulator is deterministic, so
 the same command always produces the same data. Run these from the repository root, in order:
