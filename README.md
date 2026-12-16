@@ -459,6 +459,7 @@ All of these are enforced in the API, worker and database, not only in the UI. "
 |---|---|
 | **Flatlined / stuck sensor** (E1, E2) | Detected and excluded from scoring; the snapshot notes it. If too little trustworthy data is left the asset becomes `sensor_fault`, not a guess. |
 | **Bad and suspect readings** (E3, E5) | Stored with `quality` flags. The 5-minute rollup uses `quality = 'ok'` only. A row declaring a different unit than the tag (degF on a degC tag) is converted and flagged. |
+| **Impossible readings** (E3) | A value outside the asset type's physical range (a negative temperature on a running chiller) is stored as `quality = 'bad'`, kept out of scoring, and raises one grouped `out_of_range` alert per asset and metric: 2 readings in 15 minutes is a warning, 5 is critical, and it clears after 30 quiet minutes. A single glitch pages nobody. Backfilled data never alerts. |
 | **Standby equipment that has not run** (E7) | State `not_exercised`, score `NULL`. Judged by readiness (8 days without a test run) and fuel level (warning under 20 percent, critical under 10, clears at 25) instead of health. |
 | **Backfilled / late data** (E8) | Scored, but never raises alerts (older than 15 minutes on arrival). Old data cannot page anyone. |
 | **Duplicate delivery** | Redelivered stream messages are idempotent (`ON DUPLICATE KEY` no-op). Unprocessable messages go to a dead-letter stream after 5 attempts. |
@@ -554,6 +555,7 @@ so the limit is the worker's MySQL write rate, not the API. A real deployment wo
 - **Standby generators** are judged by a weekly test run and fuel level, not by a learned model (too few run hours to learn from).
 - **Recommendations** for skills and tools are per asset type (template) or LLM-written; they are not learned from past work orders.
 - **Roles** are fixed (admin, manager, technician). A manager and technician see the buildings an admin assigns them.
+- **Alerts do not create work orders by themselves.** A manager turns an alert into a work order with one click, so a person approves every dispatch. This avoids a flood of orders from a noisy sensor.
 - **Gemini free tier** is the only external service, and it is optional.
 
 ---
@@ -561,7 +563,7 @@ so the limit is the worker's MySQL write rate, not the API. A real deployment wo
 ## 14. Known limitations
 
 - **Static demo data.** The dataset ends on 2026-12-14, so assets show as stale as real time passes. New stale or gateway alerts only start when the silence is within 2 hours, so old data does not raise a fake outage. A live replay of the demo failures (`python -m simulator.run live`) exists but is not wired into the dashboard.
-- **Alert kinds not implemented:** `out_of_range` and `energy`. Health, sensor (stale, stuck), gateway, readiness and fuel alerts are implemented.
+- **Alert kind not implemented:** `energy`. Health, out-of-range, sensor (stale, stuck), gateway, readiness and fuel alerts are implemented.
 - **One model, trained offline.** Retraining needs `app.ml.train` and an image rebuild (the model file is baked into the image). There is no scheduled retraining or drift monitoring.
 - **Simulated accuracy.** The reported metrics are on synthetic data and will not transfer unchanged to a real fleet. One asset (`CH-B2-02`) sits at "watch" with no injected failure behind it; this is a visible false positive.
 - **Worker throughput.** The worker writes about 1,200 to 1,700 readings/s on a laptop, below the API's ingest rate (see load test). Scale with `docker compose up -d --scale worker=3` and move MySQL off the same host.
