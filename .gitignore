@@ -10,6 +10,8 @@ frontend/dist/
 # big generated simulator output (regenerate with `python -m simulator.run`)
 seed_data/*
 !seed_data/.gitkeep
+!seed_data/demo_state.sql.gz
+!seed_data/demo_reset.sql
 simulator/out/
 
 seed_data/*.csv
