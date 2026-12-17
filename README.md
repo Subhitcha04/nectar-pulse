@@ -41,6 +41,30 @@ Nectar Pulse answers three questions for a technician or manager: **which assets
 
 ---
 
+## Screenshots
+
+![Home: equipment grouped by urgency, with a "Start here" card](docs/home.png)
+
+*Home: equipment grouped by urgency, with a "Start here" card*
+
+![Problems: grouped alerts with plain-language "What to check"](docs/problems.png)
+
+*Problems: grouped alerts with plain-language "What to check"*
+
+![Equipment: every asset with its health score and status](docs/equipment.png)
+
+*Equipment: every asset with its health score and status*
+
+![Equipment detail: health trend with gaps where data was untrustworthy, and why the score is low](docs/asset.png)
+
+*Equipment detail: health trend with gaps where data was untrustworthy, and why the score is low*
+
+![Jobs: the repair work order flow](docs/jobs.png)
+
+*Jobs: the repair work order flow*
+
+---
+
 ## 2. Tech stack and why it was chosen
 
 | Layer | Choice | Why |
