@@ -8,6 +8,7 @@ import Portfolio from "./pages/Portfolio.jsx";
 import Alerts from "./pages/Alerts.jsx";
 import Asset from "./pages/Asset.jsx";
 import WorkOrders from "./pages/WorkOrders.jsx";
+import Upload from "./pages/Upload.jsx";
 
 const Ico = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 const NAV = [
@@ -15,6 +16,7 @@ const NAV = [
   ["/assets", "Equipment", "M4 6h16M4 12h16M4 18h16", false],
   ["/alerts", "Problems", "M12 3l10 18H2L12 3zM12 10v5M12 18v.5", false],
   ["/work-orders", "Jobs", "M9 4h6v3H9zM6 6H5v15h14V6h-1M9 13l2 2 4-4", false],
+  ["/upload", "Upload data", "M12 16V4M7 9l5-5 5 5M4 20h16", false, ["admin", "manager"]],   // last item: roles that may see it
 ];
 
 export default function App() {
@@ -37,7 +39,7 @@ export default function App() {
       <aside className="side">
         <div className="brand"><Hex size={30} tone="brand" /><div>Nectar Pulse<small>Asset health</small></div></div>
         <nav aria-label="Main">
-          {NAV.map(([to, label, d, end]) => <NavLink key={to} to={to} end={end}><Ico d={d} />{label}</NavLink>)}
+          {NAV.filter(([, , , , roles]) => !roles || roles.includes(me.role)).map(([to, label, d, end]) => <NavLink key={to} to={to} end={end}><Ico d={d} />{label}</NavLink>)}
         </nav>
         <span className="grow" />
         <div className="who"><b>{me.full_name}</b><span>{me.role}</span></div>
@@ -50,6 +52,7 @@ export default function App() {
           <Route path="/alerts" element={<Alerts me={me} />} />
           <Route path="/assets/:id" element={<Asset me={me} />} />
           <Route path="/work-orders" element={<WorkOrders me={me} />} />
+          <Route path="/upload" element={["admin", "manager"].includes(me.role) ? <Upload /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

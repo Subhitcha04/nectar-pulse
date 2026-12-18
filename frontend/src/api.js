@@ -13,8 +13,10 @@ export class ApiError extends Error {
 
 async function raw(path, opts = {}) {
   const t = tokens.get();
-  const headers = { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t.access_token}` } : {}) };
-  return fetch(`/api${path}`, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  // opts.file: send a File as the raw body (CSV upload). Everything else is JSON.
+  const headers = { "Content-Type": opts.file ? "text/csv" : "application/json", ...(t ? { Authorization: `Bearer ${t.access_token}` } : {}) };
+  const { file, ...rest } = opts;
+  return fetch(`/api${path}`, { ...rest, headers, body: file ?? (opts.body ? JSON.stringify(opts.body) : undefined) });
 }
 
 let refreshing = null;
