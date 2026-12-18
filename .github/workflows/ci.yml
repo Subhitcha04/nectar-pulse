@@ -37,7 +37,11 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - name: Run tests
         working-directory: backend
-        run: pytest -q
+        run: pytest -q --cov=app --cov-report=term-missing --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: backend/coverage.xml
 
   frontend:
     runs-on: ubuntu-latest

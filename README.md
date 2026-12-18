@@ -37,6 +37,7 @@ Nectar Pulse answers three questions for a technician or manager: **which assets
 | **Work orders** | open -> assigned -> in progress -> closed, with optimistic locking so two people cannot silently overwrite each other. Priority comes from alert severity and asset criticality. Closing records a code and notes and resolves the alert. |
 | **AI explanations** | For every alert: a plain-language summary, the likely cause, what to check, and the skills and tools needed. Written by Gemini when a key is configured, checked against the model's own evidence, and always falls back to a rule-based template. |
 | **Dashboard (React)** | A "Start here" card that says what to do first, equipment grouped by health, a trend chart per asset, upcoming predicted failures, open work orders and problems. Written in plain language for non-technical staff, responsive, with loading, empty and error states. |
+| **Asset register and CSV upload** | An admin can add and edit assets (API). Admins and managers can upload a readings CSV from the **Upload data** page and see how many rows were accepted and why others were set aside. |
 | **Roles** | Admin, manager and technician, with building-level scoping enforced in SQL. |
 
 ---
@@ -290,7 +291,7 @@ only the scoring and alert tables.) Reload http://localhost:5173 and sign in. Th
 
 ### 4b. Optional: rebuild the full dataset from scratch (takes a while: about 9 million rows)
 
-The repository does not contain the generated dataset (about 250 MB) or the trained model. The simulator is deterministic, so
+The repository does not contain the generated dataset (about 250 MB); it ships only the trained model from the last full run. This step regenerates the data and retrains the model. The simulator is deterministic, so
 the same command always produces the same data. Run these from the repository root, in order:
 
 ```powershell
@@ -430,6 +431,8 @@ Roles below: **A** admin, **M** manager, **T** technician. "Scoped" means result
 |---|---|---|
 | `GET /assets` | any, scoped | Query `building_id`, `asset_type`, `limit` (1-200), `offset`. |
 | `GET /assets/{id}` | any, scoped | One asset. |
+| `POST /assets` | A | Register an asset: `building_id, asset_ref, name, asset_type, make, model, install_date, location` (+ optional `criticality, rated_power_kw, parent_asset_id`). `201`; a duplicate `asset_ref` is `409 ASSET_REF_EXISTS`; a parent must be in the same building and must not create a loop. Written to the audit log. |
+| `PATCH /assets/{id}` | A | Change `name, make, model, location, criticality, status, rated_power_kw, parent_asset_id`. `asset_ref` and `asset_type` are fixed after creation because the simulator, CSV files and vendor mappings use them. |
 | `GET /health/summary` | any, scoped | Latest snapshot per asset, worst first, plus counts per band. Query `building_id`. Includes `score`, `band`, `state`, `confidence`, `p_fail`, `rul_hours`. |
 | `GET /assets/{id}/health` | any, scoped | Latest snapshot, the last real score if the latest could not be scored, and data freshness (`stale`, `age_minutes`). |
 | `GET /assets/{id}/health/history` | any, scoped | Score history. Query `hours` (default 168, max 1440), `limit`. Unscored periods are `score: null` so charts show gaps. |
